@@ -1,7 +1,7 @@
 $ORIGIN dns.puvvadi.net.
 $TTL 86400	; 1 day
 @               IN      SOA     ns.dns.puvvadi.net. info.puvvadi.net. (
-								2102260934 ; serial
+								2911262245 ; serial
 				                3600       ; refresh (1 hour)
 				                3600       ; retry (1 hour)
 				                2419200    ; expire (4 weeks)
@@ -46,3 +46,4 @@ yggdrasil			IN		A		10.10.12.13
 wifi			IN		A		192.168.0.1
 dash			IN		A		10.20.20.24
 *.dash			IN		A		10.20.20.24
+u6iw    IN    A   192.168.0.213
