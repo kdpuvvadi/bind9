@@ -46,6 +46,9 @@ func main() {
 		log.Error("init", "err", err)
 		os.Exit(1)
 	}
+	if err := srv.queries.Check(); err != nil {
+		log.Warn("query log not readable; query pages will be empty until this is fixed (check UI_UID/UI_GID against the log's owner)", "path", cfg.QueryLog, "err", err)
+	}
 
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
