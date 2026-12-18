@@ -57,13 +57,23 @@ Place your BIND config files and zones in the `config/` directory. Files might i
 
 Copy `.env.eg` to `.env` and edit as needed for your environment.
 
-4. **Launch the DNS Server**
+4. **Generate reverse zones and enable the pull hook**
+
+Reverse (PTR) zones are not stored in git. `generate_ptr.py` builds `config/db.*.reverse` and `config/named.conf.reverse` from the A records in the forward zones, and a git hook re-runs it after every `git pull`:
+
+```
+sudo apt install python3-dnspython
+git config core.hooksPath .githooks
+./generate_ptr.py
+```
+
+5. **Launch the DNS Server**
 
 ```
 docker compose up -d
 ```
 
-5. **Check the Service**
+6. **Check the Service**
 
 Make sure the DNS server is running:
 
@@ -117,6 +127,13 @@ docker compose logs bind9
 docker compose restart bind9
 ```
 
+## Reverse zones (PTR)
+
+- Generated files are gitignored; never edit them by hand. Add or change A records in the forward `*.zone` files instead.
+- `.githooks/post-merge` (and `post-rewrite` for `git pull --rebase`) runs `generate_ptr.py` after each pull. It never fails the pull; if dnspython is missing it prints a hint and exits.
+- To use a different interpreter (e.g. a virtualenv), set `PTR_PYTHON=/path/to/python` in the environment that runs `git pull`.
+- BIND does not pick up regenerated zones by itself; reload or restart it after a pull (`docker compose restart bind9`).
+
 ## Companion UI
 
 A small read-only web UI lives in `ui/` (Go, single binary, no JavaScript build). It shows:
@@ -167,6 +184,7 @@ JSON endpoints are available at `/api/zones`, `/api/zones/{name}`, `/api/queries
 ### Local development
 
 ```
+./generate_ptr.py   # named.conf includes the generated reverse zones
 cd ui
 go test ./...
 BIND_CONFIG=../config/named.conf QUERY_LOG=../logs/queries.log go run .
