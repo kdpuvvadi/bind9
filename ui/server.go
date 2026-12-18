@@ -22,14 +22,20 @@ type server struct {
 	zones   *zones.Store
 	queries querylog.Reader
 	stats   *stats.Client
+	pages   pages
 }
 
 func newServer(cfg config) (*server, error) {
+	p, err := loadPages()
+	if err != nil {
+		return nil, err
+	}
 	return &server{
 		cfg:     cfg,
 		zones:   zones.NewStore(cfg.BindConfig, cfg.DNSAddr, 30*time.Second),
 		queries: querylog.Reader{Path: cfg.QueryLog},
 		stats:   stats.New(cfg.StatsURL),
+		pages:   p,
 	}, nil
 }
 
@@ -58,7 +64,7 @@ func (s *server) buildDashboard(ctx context.Context) dashboard {
 		defer wg.Done()
 		st, err := s.stats.Server(ctx)
 		if err != nil {
-			d.StatsErr = err.Error()
+			d.StatsErr = "Statistics channel unavailable (" + s.cfg.StatsURL + "): " + err.Error()
 			return
 		}
 		d.Server = &st
@@ -71,7 +77,7 @@ func (s *server) buildDashboard(ctx context.Context) dashboard {
 		defer wg.Done()
 		list, err := s.zones.List(ctx)
 		if err != nil {
-			d.ZonesErr = err.Error()
+			d.ZonesErr = "Could not read named.conf: " + err.Error()
 			return
 		}
 		d.Zones = len(list)
@@ -88,7 +94,7 @@ func (s *server) buildDashboard(ctx context.Context) dashboard {
 		defer wg.Done()
 		recent, err := s.queries.Recent(querylog.Filter{}, 20)
 		if err != nil {
-			d.QueryLogErr = err.Error()
+			d.QueryLogErr = "Query log not readable: " + err.Error()
 			return
 		}
 		d.Recent = recent
@@ -112,6 +118,11 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
+	mux.Handle("GET /static/", staticHandler())
+	mux.HandleFunc("GET /{$}", s.pageDashboard)
+	mux.HandleFunc("GET /zones", s.pageZones)
+	mux.HandleFunc("GET /zones/{name}", s.pageZone)
+	mux.HandleFunc("GET /queries", s.pageQueries)
 	mux.HandleFunc("GET /api/zones", s.apiZones)
 	mux.HandleFunc("GET /api/zones/{name}", s.apiZone)
 	mux.HandleFunc("GET /api/queries", s.apiQueries)
@@ -218,11 +229,6 @@ func (s *server) apiZone(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, z)
 	}
-}
-
-func (s *server) renderQueryEvent(q querylog.Query) (string, error) {
-	b, err := json.Marshal(q)
-	return string(b), err
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
