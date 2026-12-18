@@ -17,8 +17,8 @@ import (
 const repoConf = "../../../config/named.conf"
 
 func TestStoreFallsBackToFiles(t *testing.T) {
-	if _, err := os.Stat(repoConf); err != nil {
-		t.Skip("repo config not available")
+	if _, err := os.Stat(repoConf + ".reverse"); err != nil {
+		t.Skip("reverse zones not generated; run generate_ptr.py")
 	}
 	// Nothing listens on this address, so every zone must come from its file.
 	s := NewStore(repoConf, "127.0.0.1:1", time.Minute)

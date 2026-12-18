@@ -12,8 +12,8 @@ import (
 
 func testServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	if _, err := os.Stat("../config/named.conf"); err != nil {
-		t.Skip("repo config not available")
+	if _, err := os.Stat("../config/named.conf.reverse"); err != nil {
+		t.Skip("reverse zones not generated; run generate_ptr.py")
 	}
 	statsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
