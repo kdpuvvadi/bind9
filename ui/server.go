@@ -30,11 +30,24 @@ func newServer(cfg config) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
+	st := stats.New(cfg.StatsURL)
+	zs := zones.NewStore(cfg.BindConfig, cfg.DNSAddr, 30*time.Second)
+	zs.Serials = func(ctx context.Context) (map[string]int64, error) {
+		loaded, err := st.Zones(ctx)
+		if err != nil {
+			return nil, err
+		}
+		m := make(map[string]int64, len(loaded))
+		for name, z := range loaded {
+			m[name] = z.Serial
+		}
+		return m, nil
+	}
 	return &server{
 		cfg:     cfg,
-		zones:   zones.NewStore(cfg.BindConfig, cfg.DNSAddr, 30*time.Second),
+		zones:   zs,
 		queries: querylog.Reader{Path: cfg.QueryLog},
-		stats:   stats.New(cfg.StatsURL),
+		stats:   st,
 		pages:   p,
 	}, nil
 }

@@ -2,8 +2,12 @@ package zones
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"os"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,5 +97,57 @@ func TestAXFR(t *testing.T) {
 	recs := toRecords(rrs, "x.test")
 	if recs[1].Label != "www" || recs[1].Data != "10.0.0.1" {
 		t.Errorf("unexpected record: %+v", recs[1])
+	}
+}
+
+func TestSerialCaching(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var transfers, serial atomic.Int64
+	serial.Store(1)
+	srv := &dns.Server{Listener: ln, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
+		transfers.Add(1)
+		soa, _ := dns.NewRR(fmt.Sprintf("x.test. 300 IN SOA ns.x.test. admin.x.test. %d 3600 600 86400 300", serial.Load()))
+		ch := make(chan *dns.Envelope, 1)
+		go func() {
+			ch <- &dns.Envelope{RR: []dns.RR{soa, soa}}
+			close(ch)
+		}()
+		_ = new(dns.Transfer).Out(w, req, ch)
+		w.Hijack()
+	})}
+	go srv.ActivateAndServe()
+	defer srv.Shutdown()
+
+	conf := filepath.Join(t.TempDir(), "named.conf")
+	os.WriteFile(conf, []byte(`zone "x.test" { type primary; file "x.zone"; };`), 0o644)
+
+	// ttl of 0 means only the serial check can keep entries cached.
+	s := NewStore(conf, ln.Addr().String(), 0)
+	s.Serials = func(context.Context) (map[string]int64, error) {
+		return map[string]int64{"x.test": serial.Load()}, nil
+	}
+	ctx := context.Background()
+	for range 3 {
+		if _, err := s.List(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := transfers.Load(); n != 1 {
+		t.Fatalf("transfers with unchanged serial = %d, want 1", n)
+	}
+
+	serial.Store(2)
+	z, _ := s.Get(ctx, "x.test")
+	if transfers.Load() != 2 || z.Serial != 2 {
+		t.Fatalf("serial change: transfers=%d serial=%d", transfers.Load(), z.Serial)
+	}
+
+	s.Serials = func(context.Context) (map[string]int64, error) { return nil, errors.New("down") }
+	s.List(ctx)
+	if transfers.Load() != 3 {
+		t.Fatalf("without serials, expired entries must be refetched (transfers=%d)", transfers.Load())
 	}
 }

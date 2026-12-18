@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"os"
 	"regexp"
 	"strconv"
@@ -30,6 +31,14 @@ func (q Query) Recursive() bool { return strings.HasPrefix(q.Flags, "+") }
 
 // TCP reports whether the query arrived over TCP.
 func (q Query) TCP() bool { return strings.Contains(q.Flags, "T") }
+
+func (q Query) selfTransfer() bool {
+	if q.Type != "AXFR" && q.Type != "IXFR" {
+		return false
+	}
+	ip := net.ParseIP(q.Client)
+	return ip != nil && ip.IsLoopback()
+}
 
 // Example:
 // 18-Dec-2026 21:20:00.123 client @0x7f8b1c00a000 10.10.20.5#53211 (example.com): query: example.com IN A +E(0)K (10.10.10.10)
@@ -75,7 +84,12 @@ type Filter struct {
 	Type   string
 }
 
+// Match applies the filter. Zone transfers from loopback (the companion UI's
+// own AXFRs) are hidden unless the filter asks for that type explicitly.
 func (f Filter) Match(q Query) bool {
+	if f.Type == "" && q.selfTransfer() {
+		return false
+	}
 	if f.Client != "" && !strings.Contains(q.Client, f.Client) {
 		return false
 	}

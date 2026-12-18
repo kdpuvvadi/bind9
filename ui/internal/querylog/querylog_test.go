@@ -51,6 +51,21 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestFilterHidesSelfTransfers(t *testing.T) {
+	self := Query{Client: "127.0.0.1", Type: "AXFR"}
+	remote := Query{Client: "10.0.0.5", Type: "AXFR"}
+	normal := Query{Client: "127.0.0.1", Type: "A"}
+	if (Filter{}).Match(self) {
+		t.Error("loopback AXFR should be hidden by default")
+	}
+	if !(Filter{}).Match(remote) || !(Filter{}).Match(normal) {
+		t.Error("remote AXFR and loopback A queries should be shown")
+	}
+	if !(Filter{Type: "axfr"}).Match(self) {
+		t.Error("explicit AXFR filter should show loopback transfers")
+	}
+}
+
 func line(i int, client, qtype string) string {
 	return fmt.Sprintf("18-Dec-2026 21:20:%02d.000 client @0x1 %s#1 (h%d.test): query: h%d.test IN %s +E(0) (10.0.0.1)\n", i%60, client, i, i, qtype)
 }

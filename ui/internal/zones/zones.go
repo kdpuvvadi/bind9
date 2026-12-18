@@ -42,10 +42,20 @@ type Zone struct {
 	FetchedAt time.Time `json:"fetched_at"`
 }
 
+// SerialFunc reports the serial BIND currently has loaded for each zone,
+// keyed by lowercase name without the trailing dot.
+type SerialFunc func(ctx context.Context) (map[string]int64, error)
+
 type Store struct {
 	confPath string
 	dnsAddr  string
 	ttl      time.Duration
+
+	// Serials, when set, lets live zones stay cached until their serial
+	// changes. Every AXFR shows up in BIND's query log, so avoiding
+	// needless transfers keeps the log clean. Without it, entries expire
+	// after ttl.
+	Serials SerialFunc
 
 	mu    sync.Mutex
 	cache map[string]*Zone
@@ -55,6 +65,17 @@ func NewStore(confPath, dnsAddr string, ttl time.Duration) *Store {
 	return &Store{confPath: confPath, dnsAddr: dnsAddr, ttl: ttl, cache: map[string]*Zone{}}
 }
 
+func (s *Store) serials(ctx context.Context) map[string]int64 {
+	if s.Serials == nil {
+		return nil
+	}
+	m, err := s.Serials(ctx)
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
 // List returns every configured zone with its serial and record count.
 // Records are omitted; use Get for those.
 func (s *Store) List(ctx context.Context) ([]Zone, error) {
@@ -62,6 +83,7 @@ func (s *Store) List(ctx context.Context) ([]Zone, error) {
 	if err != nil {
 		return nil, err
 	}
+	serials := s.serials(ctx)
 	out := make([]Zone, len(confZones))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
@@ -71,7 +93,7 @@ func (s *Store) List(ctx context.Context) ([]Zone, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			z := s.get(ctx, cz)
+			z := s.get(ctx, cz, serials)
 			z.Records = nil
 			out[i] = z
 		}()
@@ -96,16 +118,16 @@ func (s *Store) Get(ctx context.Context, name string) (Zone, error) {
 	name = strings.TrimSuffix(strings.ToLower(name), ".")
 	for _, cz := range confZones {
 		if strings.EqualFold(cz.Name, name) {
-			return s.get(ctx, cz), nil
+			return s.get(ctx, cz, s.serials(ctx)), nil
 		}
 	}
 	return Zone{}, ErrNotFound
 }
 
-func (s *Store) get(ctx context.Context, cz bindconf.Zone) Zone {
+func (s *Store) get(ctx context.Context, cz bindconf.Zone, serials map[string]int64) Zone {
 	key := strings.ToLower(cz.Name)
 	s.mu.Lock()
-	if c, ok := s.cache[key]; ok && time.Since(c.FetchedAt) < s.ttl {
+	if c, ok := s.cache[key]; ok && s.fresh(c, serials[key]) {
 		z := *c
 		s.mu.Unlock()
 		return z
@@ -118,6 +140,15 @@ func (s *Store) get(ctx context.Context, cz bindconf.Zone) Zone {
 	s.cache[key] = &z
 	s.mu.Unlock()
 	return z
+}
+
+// fresh reports whether a cached zone can be served. loaded is BIND's current
+// serial for the zone, or 0 if unknown.
+func (s *Store) fresh(c *Zone, loaded int64) bool {
+	if c.Source == SourceLive && loaded != 0 {
+		return int64(c.Serial) == loaded
+	}
+	return time.Since(c.FetchedAt) < s.ttl
 }
 
 func (s *Store) fetch(ctx context.Context, cz bindconf.Zone) Zone {
