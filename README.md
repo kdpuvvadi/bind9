@@ -59,7 +59,7 @@ Copy `.env.eg` to `.env` and edit as needed for your environment.
 
 4. **Generate reverse zones and enable the pull hook**
 
-Reverse (PTR) zone files are not stored in git. `generate_ptr.py` builds `config/db.*.reverse` from the A records in the forward zones (and refreshes the tracked `config/named.conf.reverse`), and a git hook re-runs it after every `git pull`:
+Reverse (PTR) zones are not stored in git. `generate_ptr.py` builds `config/db.*.reverse` and `config/named.conf.reverse` from the A records in the forward zones, and a git hook re-runs it after every `git pull`. `named.conf` still includes `named.conf.reverse`, so run the script once before the first start:
 
 ```
 sudo apt install python3-dnspython
@@ -129,8 +129,8 @@ docker compose restart bind9
 
 ## Reverse zones (PTR)
 
-- `config/db.*.reverse` files are gitignored; never edit them by hand. Add or change A records in the forward `*.zone` files instead.
-- `config/named.conf.reverse` is tracked so the `include` in `named.conf` always resolves. The script's output is deterministic, so it only changes when a subnet is added or removed; when that happens, run `./generate_ptr.py` and commit the updated `named.conf.reverse` along with the zone change.
+- `config/db.*.reverse` and `config/named.conf.reverse` are gitignored; never edit them by hand. Add or change A records in the forward `*.zone` files instead.
+- `named.conf` includes `named.conf.reverse`, so BIND will not start on a fresh checkout until `./generate_ptr.py` has run (the pull hook does this).
 - `.githooks/post-merge` (and `post-rewrite` for `git pull --rebase`) runs `generate_ptr.py` after each pull. It never fails the pull; if dnspython is missing it prints a hint and exits.
 - To use a different interpreter (e.g. a virtualenv), set `PTR_PYTHON=/path/to/python` in the environment that runs `git pull`.
 - After regenerating, the hook validates the config inside the running container (`named-checkconf -z`) and then runs `docker compose restart bind9`. If validation fails, BIND is **not** restarted and keeps serving the previous config; the errors are printed in the `git pull` output. If `bind9` isn't running, it is left alone.
