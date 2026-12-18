@@ -1,19 +1,45 @@
 #!/bin/sh
-# Regenerate reverse (PTR) zones from the forward zones after `git pull`.
+# After `git pull`: regenerate reverse (PTR) zones from the forward zones,
+# validate the config inside the running bind9 container, then restart it.
 # Never fails the pull: problems are reported and the hook exits 0.
+#
+# Environment:
+#   PTR_PYTHON   interpreter with dnspython (default: python3)
+#   DNS_RESTART  set to 0 to skip the validation + restart step
 
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
 PYTHON="${PTR_PYTHON:-python3}"
 
-if ! "$PYTHON" -c 'import dns.zone' 2>/dev/null; then
+if "$PYTHON" -c 'import dns.zone' 2>/dev/null; then
+    echo "ptr hook: regenerating reverse zones"
+    if ! "$PYTHON" generate_ptr.py; then
+        echo "ptr hook: generate_ptr.py failed; reverse zones may be stale" >&2
+    fi
+else
     echo "ptr hook: dnspython not available for $PYTHON." >&2
     echo "ptr hook: install it (e.g. 'sudo apt install python3-dnspython'), then run ./generate_ptr.py" >&2
+fi
+
+[ "${DNS_RESTART:-1}" = "0" ] && exit 0
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "ptr hook: docker not found; restart bind9 manually" >&2
     exit 0
 fi
 
-echo "ptr hook: regenerating reverse zones"
-if ! "$PYTHON" generate_ptr.py; then
-    echo "ptr hook: generate_ptr.py failed; reverse zones may be stale" >&2
+if [ -z "$(docker compose ps -q --status running bind9 2>/dev/null)" ]; then
+    echo "ptr hook: bind9 is not running (or docker is not accessible); not restarting" >&2
+    exit 0
 fi
+
+# A bad zone would otherwise take DNS down on restart.
+if ! out=$(docker compose exec -T bind9 named-checkconf -z /etc/bind/named.conf 2>&1); then
+    echo "ptr hook: named-checkconf failed; NOT restarting bind9 (it keeps serving the old config):" >&2
+    echo "$out" | grep -v 'loaded serial' >&2
+    exit 0
+fi
+
+echo "ptr hook: config valid; restarting bind9"
+docker compose restart bind9 || echo "ptr hook: restart failed" >&2
 exit 0
