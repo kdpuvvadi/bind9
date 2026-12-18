@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,9 +9,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kdpuvvadi/bind9/ui/internal/querylog"
+	"github.com/kdpuvvadi/bind9/ui/internal/stats"
 	"github.com/kdpuvvadi/bind9/ui/internal/zones"
 )
 
@@ -18,6 +21,7 @@ type server struct {
 	cfg     config
 	zones   *zones.Store
 	queries querylog.Reader
+	stats   *stats.Client
 }
 
 func newServer(cfg config) (*server, error) {
@@ -25,7 +29,82 @@ func newServer(cfg config) (*server, error) {
 		cfg:     cfg,
 		zones:   zones.NewStore(cfg.BindConfig, cfg.DNSAddr, 30*time.Second),
 		queries: querylog.Reader{Path: cfg.QueryLog},
+		stats:   stats.New(cfg.StatsURL),
 	}, nil
+}
+
+type dashboard struct {
+	Server      *stats.Server    `json:"server,omitempty"`
+	Uptime      string           `json:"uptime,omitempty"`
+	Total       int64            `json:"total_queries"`
+	TopQTypes   []stats.Count    `json:"top_qtypes"`
+	TopRcodes   []stats.Count    `json:"top_rcodes"`
+	StatsErr    string           `json:"stats_error,omitempty"`
+	Zones       int              `json:"zones"`
+	Reverse     int              `json:"reverse_zones"`
+	Live        int              `json:"live_zones"`
+	ZonesErr    string           `json:"zones_error,omitempty"`
+	Recent      []querylog.Query `json:"recent_queries"`
+	QueryLogErr string           `json:"query_log_error,omitempty"`
+}
+
+// buildDashboard gathers every data source; a failing source is reported in
+// its *Err field rather than failing the whole page.
+func (s *server) buildDashboard(ctx context.Context) dashboard {
+	var d dashboard
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		st, err := s.stats.Server(ctx)
+		if err != nil {
+			d.StatsErr = err.Error()
+			return
+		}
+		d.Server = &st
+		d.Uptime = formatDuration(st.Uptime())
+		d.Total = st.TotalQueries()
+		d.TopQTypes = stats.Top(st.QTypes, 8)
+		d.TopRcodes = stats.Top(st.Rcodes, 8)
+	}()
+	go func() {
+		defer wg.Done()
+		list, err := s.zones.List(ctx)
+		if err != nil {
+			d.ZonesErr = err.Error()
+			return
+		}
+		d.Zones = len(list)
+		for _, z := range list {
+			if strings.HasSuffix(z.Name, ".arpa") {
+				d.Reverse++
+			}
+			if z.Source == zones.SourceLive {
+				d.Live++
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		recent, err := s.queries.Recent(querylog.Filter{}, 20)
+		if err != nil {
+			d.QueryLogErr = err.Error()
+			return
+		}
+		d.Recent = recent
+	}()
+	wg.Wait()
+	return d
+}
+
+func formatDuration(d time.Duration) string {
+	days := int(d.Hours()) / 24
+	d -= time.Duration(days) * 24 * time.Hour
+	h, m := int(d.Hours()), int(d.Minutes())%60
+	if days > 0 {
+		return fmt.Sprintf("%dd %dh %dm", days, h, m)
+	}
+	return fmt.Sprintf("%dh %dm", h, m)
 }
 
 func (s *server) routes() http.Handler {
@@ -36,6 +115,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/zones", s.apiZones)
 	mux.HandleFunc("GET /api/zones/{name}", s.apiZone)
 	mux.HandleFunc("GET /api/queries", s.apiQueries)
+	mux.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.buildDashboard(r.Context()))
+	})
 	mux.HandleFunc("GET /queries/stream", s.queryStream)
 	return logRequests(mux)
 }
