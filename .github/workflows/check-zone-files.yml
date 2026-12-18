@@ -5,6 +5,7 @@ on:
     paths:
       - 'config/*.zone'
       - 'config/named.conf'
+      - 'generate_ptr.py'
       - '.github/workflows/check-zone-files.yml'
 
 permissions:
@@ -20,7 +21,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install BIND utilities
-        run: sudo apt-get update && sudo apt-get install -y bind9-utils
+        run: sudo apt-get update && sudo apt-get install -y bind9-utils python3-dnspython
+
+      - name: Generate reverse zones
+        run: python3 generate_ptr.py
 
       - name: Validate zone files
         run: |
