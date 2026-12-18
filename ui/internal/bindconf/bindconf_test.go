@@ -70,7 +70,7 @@ include "/etc/bind/extra.conf";
 
 func TestLoadRepoConfig(t *testing.T) {
 	path := "../../../config/named.conf"
-	if _, err := os.Stat("../../../config/named.conf.reverse"); err != nil {
+	if m, _ := filepath.Glob("../../../config/db.*.reverse"); len(m) == 0 {
 		t.Skip("reverse zones not generated; run generate_ptr.py")
 	}
 	zones, err := Load(path)

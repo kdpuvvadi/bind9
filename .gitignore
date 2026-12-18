@@ -4,6 +4,6 @@ logs
 venv/
 .venv/
 
-# Generated on the host by generate_ptr.py (see .githooks/post-merge)
+# Generated on the host by generate_ptr.py (see .githooks/post-merge).
+# named.conf.reverse is tracked so named.conf's include always resolves.
 config/db.*.reverse
-config/named.conf.reverse

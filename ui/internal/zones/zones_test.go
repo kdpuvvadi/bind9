@@ -17,7 +17,7 @@ import (
 const repoConf = "../../../config/named.conf"
 
 func TestStoreFallsBackToFiles(t *testing.T) {
-	if _, err := os.Stat(repoConf + ".reverse"); err != nil {
+	if m, _ := filepath.Glob("../../../config/db.*.reverse"); len(m) == 0 {
 		t.Skip("reverse zones not generated; run generate_ptr.py")
 	}
 	// Nothing listens on this address, so every zone must come from its file.

@@ -12,7 +12,7 @@ import (
 
 func testServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	if _, err := os.Stat("../config/named.conf.reverse"); err != nil {
+	if m, _ := filepath.Glob("../config/db.*.reverse"); len(m) == 0 {
 		t.Skip("reverse zones not generated; run generate_ptr.py")
 	}
 	statsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
