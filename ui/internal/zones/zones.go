@@ -189,7 +189,14 @@ func parseFile(path, zone string) ([]dns.RR, error) {
 	defer f.Close()
 	zp := dns.NewZoneParser(f, dns.Fqdn(zone), path)
 	var rrs []dns.RR
+	seen := map[string]bool{}
 	for rr, ok := zp.Next(); ok; rr, ok = zp.Next() {
+		// BIND silently merges identical records; mirror what it serves.
+		key := strings.ToLower(rr.String())
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		rrs = append(rrs, rr)
 	}
 	if err := zp.Err(); err != nil {
