@@ -117,6 +117,61 @@ docker compose logs bind9
 docker compose restart bind9
 ```
 
+## Companion UI
+
+A small read-only web UI lives in `ui/` (Go, single binary, no JavaScript build). It shows:
+
+- **Dashboard**: uptime, BIND version, queries since boot, top query types and response codes, recent queries
+- **Zones**: every zone from `named.conf` (including `named.conf.reverse`) with serial, record count and data source
+- **Records**: all records of a zone, filterable by name, data and type
+- **Query log**: recent queries with client/name/type filters and a live tail
+
+It runs as the `ui` service in `compose.yaml` and listens on port **5380** of the host:
+
+```
+docker compose up -d --build ui
+```
+
+Then open `http://<server-ip>:5380`.
+
+### Where the data comes from
+
+| Data | Source |
+| --- | --- |
+| Zone list | `config/named.conf` and its includes, mounted read-only |
+| Records | AXFR from `127.0.0.1` (live, includes dynamic updates); falls back to the zone file if the transfer is refused |
+| Query log | `logs/queries.log`, mounted read-only |
+| Stats | BIND statistics channel at `http://127.0.0.1:8080` |
+
+Notes:
+
+- Live records need `allow-transfer { 127.0.0.1; };` in `named.conf` (already set). Zones are only re-transferred when their serial changes, and the UI's own transfers are hidden from the query log view (filter by type `AXFR` to see them).
+- The query log is only written when `USE_CONFIG_FILE_LOGGING=1` is set in `.env`; otherwise the image runs `named -g` and logs to stderr.
+- The container runs as uid/gid 1000. If it can't read `logs/queries.log`, set `UI_UID`/`UI_GID` in `.env` to match the file's owner (`ls -ln logs/`).
+- The UI has **no authentication**. Keep port 5380 on your LAN/Tailscale only.
+
+### Configuration
+
+All settings are optional environment variables:
+
+| Variable | Default |
+| --- | --- |
+| `LISTEN_ADDR` | `:5380` |
+| `BIND_CONFIG` | `/etc/bind/named.conf` |
+| `QUERY_LOG` | `/var/log/bind/queries.log` |
+| `DNS_ADDR` | `127.0.0.1:53` |
+| `STATS_URL` | `http://127.0.0.1:8080` |
+
+JSON endpoints are available at `/api/zones`, `/api/zones/{name}`, `/api/queries` and `/api/stats`.
+
+### Local development
+
+```
+cd ui
+go test ./...
+BIND_CONFIG=../config/named.conf QUERY_LOG=../logs/queries.log go run .
+```
+
 ## References
 
 - [Official ubuntu/bind9 image](https://hub.docker.com/r/ubuntu/bind9)
