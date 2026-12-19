@@ -1,0 +1,69 @@
+{{define "content"}}
+<div id="dashboard" hx-get="/" hx-trigger="every 10s" hx-swap="innerHTML">
+  {{template "dashboardBody" .Data}}
+</div>
+{{end}}
+
+{{define "dashboardBody"}}
+<section class="cards">
+  <div class="card">
+    <div class="label">Uptime</div>
+    <div class="value">{{if .Uptime}}{{.Uptime}}{{else}}–{{end}}</div>
+    {{with .Server}}<div class="sub">{{.Version}}</div>{{end}}
+  </div>
+  <div class="card">
+    <div class="label">Queries since boot</div>
+    <div class="value">{{if .Server}}{{num .Total}}{{else}}–{{end}}</div>
+  </div>
+  <div class="card">
+    <div class="label">Zones</div>
+    <div class="value">{{.Zones}}</div>
+    <div class="sub">{{sub .Zones .Reverse}} forward · {{.Reverse}} reverse</div>
+  </div>
+  <div class="card">
+    <div class="label">Live transfer</div>
+    <div class="value">{{.Live}}/{{.Zones}}</div>
+    <div class="sub">zones read via AXFR</div>
+  </div>
+</section>
+
+{{template "alert" .StatsErr}}
+{{template "alert" .ZonesErr}}
+
+<section class="split">
+  <div class="panel">
+    <h2>Query types</h2>
+    {{template "bars" .TopQTypes}}
+  </div>
+  <div class="panel">
+    <h2>Response codes</h2>
+    {{template "bars" .TopRcodes}}
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Recent queries <a class="more" href="/queries">view all →</a></h2>
+  {{template "alert" .QueryLogErr}}
+  <table>
+    {{template "queryHead"}}
+    <tbody>
+      {{range .Recent}}{{template "queryRow" .}}{{else}}<tr><td colspan="6" class="muted">No queries logged yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+{{define "bars"}}
+{{if .}}
+<ul class="bars">
+  {{$max := maxCount .}}
+  {{range .}}
+  <li>
+    <span class="key">{{.Key}}</span>
+    <span class="bar"><span style="width: {{pct .Value $max}}%"></span></span>
+    <span class="val">{{num .Value}}</span>
+  </li>
+  {{end}}
+</ul>
+{{else}}<p class="muted">No data.</p>{{end}}
+{{end}}

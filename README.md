@@ -57,13 +57,23 @@ Place your BIND config files and zones in the `config/` directory. Files might i
 
 Copy `.env.eg` to `.env` and edit as needed for your environment.
 
-4. **Launch the DNS Server**
+4. **Generate reverse zones and enable the pull hook**
+
+Reverse (PTR) zones are not stored in git. `generate_ptr.py` builds `config/db.*.reverse` and `config/named.conf.reverse` from the A records in the forward zones, and a git hook re-runs it after every `git pull`. `named.conf` still includes `named.conf.reverse`, so run the script once before the first start:
+
+```
+sudo apt install python3-dnspython
+git config core.hooksPath .githooks
+./generate_ptr.py
+```
+
+5. **Launch the DNS Server**
 
 ```
 docker compose up -d
 ```
 
-5. **Check the Service**
+6. **Check the Service**
 
 Make sure the DNS server is running:
 
@@ -115,6 +125,73 @@ docker compose logs bind9
 
 ```
 docker compose restart bind9
+```
+
+## Reverse zones (PTR)
+
+- `config/db.*.reverse` and `config/named.conf.reverse` are gitignored; never edit them by hand. Add or change A records in the forward `*.zone` files instead.
+- `named.conf` includes `named.conf.reverse`, so BIND will not start on a fresh checkout until `./generate_ptr.py` has run (the pull hook does this).
+- `.githooks/post-merge` (and `post-rewrite` for `git pull --rebase`) runs `generate_ptr.py` after each pull. It never fails the pull; if dnspython is missing it prints a hint and exits.
+- To use a different interpreter (e.g. a virtualenv), set `PTR_PYTHON=/path/to/python` in the environment that runs `git pull`.
+- After regenerating, the hook validates the config inside the running container (`named-checkconf -z`) and then runs `docker compose restart bind9`. If validation fails, BIND is **not** restarted and keeps serving the previous config; the errors are printed in the `git pull` output. If `bind9` isn't running, it is left alone.
+- The user running `git pull` needs access to Docker (e.g. membership in the `docker` group). Set `DNS_RESTART=0` to skip the validation and restart.
+
+## Companion UI
+
+A small read-only web UI lives in `ui/` (Go, single binary, no JavaScript build). It shows:
+
+- **Dashboard**: uptime, BIND version, queries since boot, top query types and response codes, recent queries
+- **Zones**: every zone from `named.conf` (including `named.conf.reverse`) with serial, record count and data source
+- **Records**: all records of a zone, filterable by name, data and type
+- **Query log**: recent queries with client/name/type filters and a live tail
+
+It runs as the `ui` service in `compose.yaml` and listens on port **5380** of the host. A multi-arch image (amd64/arm64) is published to `ghcr.io/kdpuvvadi/bind9-ui` by the `UI Image` workflow on every push to `main` that touches `ui/` (tags: `latest`, `main`, `sha-<commit>`, and `X.Y.Z`/`X.Y` for `vX.Y.Z` git tags):
+
+```
+docker compose pull ui && docker compose up -d ui
+```
+
+To build locally instead: `docker compose up -d --build ui`.
+
+Then open `http://<server-ip>:5380`.
+
+### Where the data comes from
+
+| Data | Source |
+| --- | --- |
+| Zone list | `config/named.conf` and its includes, mounted read-only |
+| Records | AXFR from `127.0.0.1` (live, includes dynamic updates); falls back to the zone file if the transfer is refused |
+| Query log | `logs/queries.log`, mounted read-only |
+| Stats | BIND statistics channel at `http://127.0.0.1:8080` |
+
+Notes:
+
+- Live records need `allow-transfer { 127.0.0.1; };` in `named.conf` (already set). Zones are only re-transferred when their serial changes, and the UI's own transfers are hidden from the query log view (filter by type `AXFR` to see them).
+- The query log is only written when `USE_CONFIG_FILE_LOGGING=1` is set in `.env`; otherwise the image runs `named -g` and logs to stderr.
+- The container runs as uid/gid 1000. If it can't read `logs/queries.log`, set `UI_UID`/`UI_GID` in `.env` to match the file's owner (`ls -ln logs/`).
+- The UI has **no authentication**. Keep port 5380 on your LAN/Tailscale only.
+
+### Configuration
+
+All settings are optional environment variables:
+
+| Variable | Default |
+| --- | --- |
+| `LISTEN_ADDR` | `:5380` |
+| `BIND_CONFIG` | `/etc/bind/named.conf` |
+| `QUERY_LOG` | `/var/log/bind/queries.log` |
+| `DNS_ADDR` | `127.0.0.1:53` |
+| `STATS_URL` | `http://127.0.0.1:8080` |
+
+JSON endpoints are available at `/api/zones`, `/api/zones/{name}`, `/api/queries` and `/api/stats`.
+
+### Local development
+
+```
+./generate_ptr.py   # named.conf includes the generated reverse zones
+cd ui
+go test ./...
+BIND_CONFIG=../config/named.conf QUERY_LOG=../logs/queries.log go run .
 ```
 
 ## References

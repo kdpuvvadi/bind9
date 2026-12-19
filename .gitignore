@@ -1,3 +1,10 @@
 cache
 logs
 .env
+venv/
+.venv/
+
+# Generated on the host by generate_ptr.py (see .githooks/post-merge).
+# named.conf includes named.conf.reverse, so run the script before starting bind9.
+config/db.*.reverse
+config/named.conf.reverse

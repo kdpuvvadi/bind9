@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1>Query log</h1>
+<div class="toolbar">
+<form id="query-filter" class="toolbar" hx-get="/queries" hx-target="#query-rows" hx-swap="outerHTML"
+      hx-trigger="input changed delay:300ms, change" hx-push-url="true" onsubmit="return false">
+  <input type="search" name="client" placeholder="Client IP" value="{{.Data.Filter.Client}}">
+  <input type="search" name="name" placeholder="Name contains…" value="{{.Data.Filter.Name}}">
+  <select name="type">
+    <option value="">All types</option>
+    {{range .Data.Types}}<option {{if eq . $.Data.Filter.Type}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="limit">
+    {{range .Data.Limits}}<option {{if eq . $.Data.Limit}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+</form>
+<label class="live"><input type="checkbox" id="live-toggle" checked> Live</label>
+<span id="live-status" class="muted"></span>
+</div>
+{{template "queryRows" .Data}}
+{{end}}
+
+{{define "queryRows"}}
+<section id="query-rows" class="panel" data-limit="{{.Limit}}">
+  {{template "alert" .Err}}
+  <table>
+    {{template "queryHead"}}
+    <tbody id="query-body">
+      {{range .Queries}}{{template "queryRow" .}}{{else}}<tr class="empty"><td colspan="6" class="muted">No matching queries.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

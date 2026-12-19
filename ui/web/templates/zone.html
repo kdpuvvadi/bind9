@@ -1,0 +1,37 @@
+{{define "content"}}
+{{with .Data}}
+<h1><a class="muted" href="/zones">Zones</a> / <span class="mono">{{.Name}}</span></h1>
+<p class="meta">
+  {{template "source" .}}
+  <span>serial <b class="mono">{{.Serial}}</b></span>
+  <span>{{.Count}} records</span>
+  <span>type {{.Type}}</span>
+  <span class="mono muted">{{.File}}</span>
+</p>
+{{template "alert" .Warning}}
+
+<section class="panel">
+  <div class="toolbar">
+    <input type="search" id="record-filter" placeholder="Filter by name or data…" autofocus>
+    <select id="record-type">
+      <option value="">All types</option>
+      {{range recordTypes .Records}}<option>{{.}}</option>{{end}}
+    </select>
+    <span class="muted" id="record-count"></span>
+  </div>
+  <table id="records">
+    <thead><tr><th>Name</th><th>TTL</th><th>Type</th><th>Data</th></tr></thead>
+    <tbody>
+    {{range .Records}}
+      <tr data-type="{{.Type}}">
+        <td class="mono" title="{{.Name}}">{{.Label}}</td>
+        <td class="mono muted">{{.TTL}}</td>
+        <td><span class="badge">{{.Type}}</span></td>
+        <td class="mono break">{{.Data}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+{{end}}

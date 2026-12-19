@@ -23,3 +23,18 @@ services:
       interval: 90s
       timeout: 10s
       retries: 3
+
+  ui:
+    container_name: dns-ui
+    image: ghcr.io/kdpuvvadi/bind9-ui:latest
+    build: ./ui
+    env_file:
+      - .env
+    user: "${UI_UID:-1000}:${UI_GID:-1000}"
+    volumes:
+      - ./config:/etc/bind:ro
+      - ./logs:/var/log/bind:ro
+    network_mode: host
+    restart: always
+    depends_on:
+      - bind9

@@ -1,0 +1,40 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · bind9</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">bind9</a>
+    <nav>
+      <a href="/" {{if eq .Nav "dashboard"}}class="active"{{end}}>Dashboard</a>
+      <a href="/zones" {{if eq .Nav "zones"}}class="active"{{end}}>Zones</a>
+      <a href="/queries" {{if eq .Nav "queries"}}class="active"{{end}}>Query log</a>
+    </nav>
+  </header>
+  <main>
+    {{template "content" .}}
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "queryRow"}}<tr>
+  <td class="mono nowrap" title="{{.Time.Format "2006-01-02 15:04:05.000"}}">{{fmtTime .Time}}</td>
+  <td class="mono"><a href="/queries?client={{.Client}}">{{.Client}}</a></td>
+  <td class="mono break"><a href="/queries?name={{.Name}}">{{.Name}}</a></td>
+  <td><span class="badge">{{.Type}}</span></td>
+  <td class="mono muted">{{.Flags}}</td>
+  <td class="mono muted">{{.Server}}</td>
+</tr>{{end}}
+
+{{define "queryHead"}}<thead><tr><th>Time</th><th>Client</th><th>Name</th><th>Type</th><th>Flags</th><th>Server</th></tr></thead>{{end}}
+
+{{define "source"}}{{if eq .Source "live"}}<span class="badge ok" title="Read from the running server via AXFR">live</span>{{else if eq .Source "file"}}<span class="badge warn" title="{{.Warning}}">file</span>{{else}}<span class="badge err" title="{{.Warning}}">error</span>{{end}}{{end}}
+
+{{define "alert"}}{{if .}}<div class="alert">{{.}}</div>{{end}}{{end}}

@@ -1,0 +1,29 @@
+{{define "content"}}
+<h1>Zones</h1>
+{{template "alert" .Data.Err}}
+{{template "alert" .Data.StatsErr}}
+<section class="panel">
+  <table>
+    <thead>
+      <tr><th>Zone</th><th>Type</th><th>Serial</th><th>Records</th><th>Source</th><th>File</th></tr>
+    </thead>
+    <tbody>
+    {{range .Data.Zones}}
+      <tr>
+        <td class="mono"><a href="/zones/{{.Name}}">{{.Name}}</a>{{if .Dynamic}} <span class="badge subtle" title="Accepts dynamic updates">dyn</span>{{end}}</td>
+        <td>{{.Type}}</td>
+        <td class="mono">
+          {{.Serial}}
+          {{if .Stale}}<span class="badge warn" title="BIND has a different serial loaded than the zone file">loaded {{.LoadedSerial}}</span>{{end}}
+        </td>
+        <td>{{.Count}}</td>
+        <td>{{template "source" .}}</td>
+        <td class="mono muted">{{.File}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="6" class="muted">No zones found in named.conf.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
