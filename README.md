@@ -145,11 +145,13 @@ A small read-only web UI lives in `ui/` (Go, single binary, no JavaScript build)
 - **Records**: all records of a zone, filterable by name, data and type
 - **Query log**: recent queries with client/name/type filters and a live tail
 
-It runs as the `ui` service in `compose.yaml` and listens on port **5380** of the host:
+It runs as the `ui` service in `compose.yaml` and listens on port **5380** of the host. A multi-arch image (amd64/arm64) is published to `ghcr.io/kdpuvvadi/bind9-ui` by the `UI Image` workflow on every push to `main` that touches `ui/` (tags: `latest`, `main`, `sha-<commit>`, and `X.Y.Z`/`X.Y` for `vX.Y.Z` git tags):
 
 ```
-docker compose up -d --build ui
+docker compose pull ui && docker compose up -d ui
 ```
+
+To build locally instead: `docker compose up -d --build ui`.
 
 Then open `http://<server-ip>:5380`.
 

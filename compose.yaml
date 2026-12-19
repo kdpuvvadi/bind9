@@ -26,6 +26,7 @@ services:
 
   ui:
     container_name: dns-ui
+    image: ghcr.io/kdpuvvadi/bind9-ui:latest
     build: ./ui
     env_file:
       - .env
